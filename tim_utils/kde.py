@@ -25,6 +25,7 @@ class KernelDensity(SKLearnKernelDensity):
         "bandwidth": [
             Interval(Real, 0, None, closed="neither"),
             StrOptions({"scott", "silverman", "nigh"}),
+            "array-like",
         ],
         "algorithm": [StrOptions(set(TREE_DICT.keys()) | {"auto"})],
         "kernel": [StrOptions(set(VALID_KERNELS))],
@@ -125,8 +126,6 @@ class KernelDensity(SKLearnKernelDensity):
                             self.bandwidth_ = np.percentile(min_dists, 100-percent_ignored)
 
 
-
-
             else:
                 self.bandwidth_ = self.bandwidth
 
@@ -220,10 +219,14 @@ class KernelDensity(SKLearnKernelDensity):
             i = np.searchsorted(cumsum_weight, u * sum_weight)
         if self.kernel == "gaussian":
             return np.atleast_2d(rng.normal(data[i], self.bandwidth_))
-
+        if isinstance(self.bandwidth_, float) or isinstance(self.bandwidth_, int):
+            self.bandwidth_ = np.array([self.bandwidth_])
+        elif isinstance(self.bandwidth_, list):
+            self.bandwidth_ = np.array(self.bandwidth_)
+        
         dim = data.shape[1]
         X = rng.normal(size=(n_samples, dim))
-        lengths = row_norms(X, squared=False)
+        X /= row_norms(X, squared=False)[:, None]
         if self.kernel == "tophat":
             rads = rng.uniform(size=(n_samples)) ** (1 / dim)
         elif self.kernel == "linear":
@@ -232,6 +235,7 @@ class KernelDensity(SKLearnKernelDensity):
             rads = np.sqrt(rng.beta(a=dim / 2, b=2, size=(n_samples)))
         elif self.kernel == "exponential":
             rads = rng.gamma(dim, size=(n_samples))
-        X = X * (self.bandwidth_ * rads / lengths).reshape(-1, 1)
+        X *= rads[:, None]
+        X = X * self.bandwidth_[None, :]
         return np.atleast_2d(data[i] + X)
     
