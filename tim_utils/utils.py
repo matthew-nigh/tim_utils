@@ -238,6 +238,52 @@ class log_print:
         self.log.write(*args, **kwargs)
         self.sys.write(*args, **kwargs)
 
+class Nothing():
+    def __init__(self):
+        pass
+    def __call__(self, *args, **kwargs):
+        pass
+    def __getattr__(self, name):
+        return self
+    def __setattr__(self, name, value):
+        pass
+    def __delattr__(self, name):
+        pass
+    def transform(self, data):
+        return data
+    def inverse_transform(self, data):
+        return data
+    def fit_transform(self, data):
+        return data
+    def fit(self, data):
+        return self
+
+
+def compress_rle(lst):
+    '''
+    Compress a list of values into a string of the form "[value1]*[count1] + [value2]*[count2] + [value3]*[count3] + ...
+    Example: [1, 1, 2, 2, 2, 3, 3, 3, 3] -> "[1]*2 + [2]*3 + [3]*4"
+    '''
+    from itertools import groupby
+
+    if isinstance(lst, np.ndarray):
+        lst = lst.tolist()
+    
+    if not lst:
+        return "[]"
+    
+    parts = []
+    
+    for value, group in groupby(lst):
+        count = sum(1 for _ in group)
+        
+        if count == 1:
+            parts.append(f"[{repr(value)}]")
+        else:
+            parts.append(f"[{repr(value)}]*{count}")
+    
+    return " + ".join(parts)
+
 
 
 
