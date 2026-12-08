@@ -21,13 +21,13 @@ The main class is `Copula`, which provides a comprehensive implementation of mul
 
 ```python
 import pandas as pd
-from unified_copulas import UnifiedCopula
+from tim_utils.copulas import Copula
 
 # Load your data
 data = pd.read_parquet("your_data.parquet")
 
 # Initialize and fit the copula
-copula = UnifiedCopula(copula_type='gaussian')  # or 't' or 'vine'
+copula = Copula(copula_type='gaussian')  # or 't' or 'vine'
 copula.fit(data)
 
 # Generate synthetic samples
@@ -41,13 +41,13 @@ synthetic_data.to_parquet("synthetic_data.parquet")
 
 ```python
 import pandas as pd
-from unified_copulas import UnifiedCopula
+from tim_utils.copulas import Copula
 
 # Load your data
 data = pd.read_parquet("your_data.parquet")
 
 # Initialize and fit a t-copula with specific degrees of freedom
-copula = UnifiedCopula(copula_type='t', df=5)
+copula = Copula(copula_type='t', df=5)
 copula.fit(data)
 
 # Generate synthetic samples
@@ -72,7 +72,7 @@ print(stats['synthetic']['correlation'])
 
 ## Demo Scripts
 
-The repository includes a demo script `unified_copula_demo.py` that demonstrates how to use the unified copula implementation with different copula types.
+The repository includes a demo script `examples/copula_demo.py` (repository root) that demonstrates how to use the unified copula implementation with different copula types.
 
 ## How Copulas Work
 
