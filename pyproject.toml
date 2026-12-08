@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tim_utils"
+version = "0.2.0"
+description = "Package for common imports and utility functions"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"  # SPDX expression (PEP 639)
+authors = [{ name = "Matthew Nigh", email = "mgnigh98@gmail.com" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Development Status :: 4 - Beta",
+]
+# Core dependencies: everything needed for `import tim_utils`, tim_utils.utils,
+# tim_utils.kde and tim_utils.copulas.
+dependencies = [
+    "numpy>=1.21",
+    "scipy>=1.7",
+    "pandas>=1.3",
+    "scikit-learn>=1.2",
+]
+
+[project.optional-dependencies]
+# tim_utils.gan, tim_utils.syn_data, utils.torch_device/act_func/torch_parameter_count, `T` alias
+torch = ["torch>=1.13"]
+# plotting helpers (GAN/Copula plot_* methods, utils.set_plt, `plt` alias)
+plot = ["matplotlib>=3.5", "plotly>=5"]
+# `pq` alias, DataFrame.to_parquet / read_parquet in the examples
+io = ["pyarrow>=8", "joblib>=1.1"]
+all = ["tim_utils[torch,plot,io]"]
+test = ["pytest>=7"]
+dev = ["tim_utils[all,test]", "build"]
+
+[project.urls]
+Homepage = "https://github.com/matthew-nigh/tim_utils"
+Repository = "https://github.com/matthew-nigh/tim_utils"
+
+[tool.setuptools.packages.find]
+include = ["tim_utils", "tim_utils.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
