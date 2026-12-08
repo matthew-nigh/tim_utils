@@ -1,3 +1,13 @@
+"""Optional monkey-patches for SciPy.
+
+Formerly ``tim_utils/scipy.py`` (renamed so it no longer shadows the real SciPy
+package); ``from tim_utils.scipy import patch_beta_fitstart`` still works.
+Nothing is patched at import time; call :func:`patch_beta_fitstart` explicitly.
+"""
+
+__all__ = ["patch_beta_fitstart"]
+
+
 def patch_beta_fitstart():
     from scipy.stats._continuous_distns import beta_gen
     from scipy import optimize
