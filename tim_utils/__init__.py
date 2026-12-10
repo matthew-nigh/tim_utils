@@ -53,6 +53,8 @@ except ImportError:  # pragma: no cover
 _sys.modules.setdefault(__name__ + ".scipy", _scipy_patches)
 
 # name -> (module to import, attribute of that module or None for the module itself)
+# Static analysers cannot see these names; they read ``__init__.pyi`` instead.
+# Keep the two in sync (``tests/test_stubs.py`` checks this).
 _LAZY = {
     # third-party convenience aliases (previously imported eagerly)
     "np": ("numpy", None),
