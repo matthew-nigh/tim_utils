@@ -69,7 +69,7 @@ def test_legacy_namespace_aliases():
     assert tim_utils.tim.KernelDensity is tim_utils.kde.KernelDensity
     assert tim_utils.tim.Copula is tim_utils.copulas.Copula
     with pytest.raises(AttributeError):
-        tim_utils.does_not_exist
+        tim_utils.does_not_exist  # pyright: ignore[reportAttributeAccessIssue]  # intentional
 
 
 def test_legacy_optional_aliases():
