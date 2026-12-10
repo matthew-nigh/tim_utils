@@ -59,4 +59,22 @@ gan = tim.GAN(features=3)                        # torch extra required
 library in that list that is installed; libraries from extras you did not
 install are skipped.
 
+### Linters and type checkers
+
+Because the names above are loaded lazily, the package ships type stubs
+(`tim_utils/__init__.pyi`, `tim_utils/syn_data/__init__.pyi`,
+`tim_utils/scipy.pyi`) and a `py.typed` marker so that pyright / Pylance and
+mypy still see them, including after `from tim_utils import *`. Notes:
+
+- Optional libraries are always declared. If, say, torch is not installed, `T`
+  shows up with an unknown type rather than as an error.
+- Pyright warns about any wildcard import from an installed library
+  (`reportWildcardImportFromLibrary`). Disable that rule in your
+  `pyrightconfig.json` / VS Code settings if you rely on `from tim_utils import *`.
+- `from tim_utils.scipy import ...` (backward-compatible alias) gives a
+  `reportMissingModuleSource` warning. Use `tim_utils.scipy_patches` instead.
+- With an editable install, Pylance can only find the package if you open the
+  repository as the workspace or install with
+  `pip install -e . --config-settings editable_mode=compat`.
+
 Example scripts are in [`examples/`](examples/) (`python examples/copula_demo.py`).
