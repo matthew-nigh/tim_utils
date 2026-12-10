@@ -10,20 +10,10 @@
 
 """
 
-from __future__ import absolute_import, division, print_function
-
 import numpy as np
-import sys
+import torch
 from sklearn.neighbors import NearestNeighbors
 
-import logging
-import torch
-import scipy
-
-if not sys.warnoptions:
-    import warnings
-    warnings.simplefilter("ignore")
-    
 device = 'cpu' # matrices are too big for gpu
 
 

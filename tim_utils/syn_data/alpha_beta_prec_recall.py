@@ -1,28 +1,17 @@
-from __future__ import absolute_import, division, print_function
+"""Alpha-precision / beta-recall / authenticity metrics using a One-Class NN embedding.
+
+The metric code closely follows the reference implementation in
+``new_alpha_beta.py`` (Ahmed M. Alaa, Boris van Breugel; BSD 3-clause).
+"""
+import logging
 
 import numpy as np
-import random
-import sys
-import os
-from sklearn.neighbors import NearestNeighbors
-import matplotlib.pyplot as plt
-#%matplotlib inline
-
-import logging
 import torch
+from sklearn.neighbors import NearestNeighbors
 from torch import nn
-import scipy
-import re
-import os
-import joblib
-
-if not sys.warnoptions:
-    import warnings
-    warnings.simplefilter("ignore")
+from torch.autograd import Variable
 
 device = 'cpu'
-#print("test")
-torch.manual_seed(1)
 
 # Global variables
 
@@ -112,7 +101,6 @@ def feedforward_network(params):
 
 """
 
-from torch.autograd import Variable
 
 # One-class loss functions
 # ------------------------
@@ -290,7 +278,7 @@ class OneClassLayer(BaseNet):
 
                     elif self.loss_type=="OneClass":
 
-                        loss_val = self.loss_fn(outputs=outputs, c=self.c).detach.cpu().numpy()
+                        loss_val = self.loss_fn(outputs=outputs, c=self.c).detach().cpu().numpy()
 
                     self.loss_vals.append(loss_val)
 

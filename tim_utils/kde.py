@@ -1,21 +1,41 @@
-from . import *
+"""KernelDensity: scikit-learn ``KernelDensity`` with extra bandwidth rules and sampling kernels."""
+import itertools
 from numbers import Integral
 
-from sklearn.neighbors import KernelDensity as SKLearnKernelDensity
-from sklearn.model_selection import train_test_split
-from sklearn.utils.validation import _check_sample_weight, check_is_fitted
-from sklearn.utils import check_random_state
-from sklearn.neighbors._ball_tree import BallTree
+import numpy as np
+import pandas as pd
 from numpy import float32 as DTYPE
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KernelDensity as SKLearnKernelDensity
+from sklearn.neighbors._ball_tree import BallTree
 from sklearn.neighbors._kd_tree import KDTree
-from sklearn.utils.extmath import row_norms
+from sklearn.neighbors._kde import VALID_KERNELS, VALID_METRICS
+from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import Interval, Real, StrOptions
-from sklearn.neighbors._kde import (
-    TREE_DICT,
-    VALID_KERNELS,
-    VALID_METRICS
-)
-import itertools
+from sklearn.utils.extmath import row_norms
+from sklearn.utils.validation import _check_sample_weight, check_is_fitted
+
+try:  # scikit-learn >= 1.6
+    from sklearn.utils.validation import validate_data as _sk_validate_data
+except ImportError:  # pragma: no cover - older scikit-learn
+    _sk_validate_data = None
+
+__all__ = ["KernelDensity"]
+
+
+def _validate_data(estimator, X, **kwargs):
+    """``BaseEstimator._validate_data`` was removed in scikit-learn 1.6."""
+    if _sk_validate_data is not None:
+        return _sk_validate_data(estimator, X, **kwargs)
+    return estimator._validate_data(X, **kwargs)  # pragma: no cover
+
+
+def _check_non_negative_sample_weight(sample_weight, X, dtype):
+    """``only_non_negative`` was renamed ``ensure_non_negative`` in scikit-learn 1.6."""
+    try:
+        return _check_sample_weight(sample_weight, X, dtype=dtype, ensure_non_negative=True)
+    except TypeError:  # pragma: no cover - older scikit-learn
+        return _check_sample_weight(sample_weight, X, dtype=dtype, only_non_negative=True)
 
 
 TREE_DICT = {"ball_tree": BallTree, "kd_tree": KDTree}
@@ -129,14 +149,12 @@ class KernelDensity(SKLearnKernelDensity):
             else:
                 self.bandwidth_ = self.bandwidth
 
-        X = self._validate_data(X, order="C", dtype=DTYPE)
+        X = _validate_data(self, X, order="C", dtype=DTYPE)
         if not isinstance(y, str):
             self.fitted_data = X
 
         if sample_weight is not None:
-            sample_weight = _check_sample_weight(
-                sample_weight, X, DTYPE, only_non_negative=True
-            )
+            sample_weight = _check_non_negative_sample_weight(sample_weight, X, DTYPE)
 
         kwargs = self.metric_params
         if kwargs is None:
@@ -219,11 +237,11 @@ class KernelDensity(SKLearnKernelDensity):
             i = np.searchsorted(cumsum_weight, u * sum_weight)
         if self.kernel == "gaussian":
             return np.atleast_2d(rng.normal(data[i], self.bandwidth_))
-        if isinstance(self.bandwidth_, float) or isinstance(self.bandwidth_, int):
-            self.bandwidth_ = np.array([self.bandwidth_])
-        elif isinstance(self.bandwidth_, list):
-            self.bandwidth_ = np.array(self.bandwidth_)
-        
+        # Use a local array instead of overwriting ``self.bandwidth_`` (which
+        # previously turned a scalar bandwidth into an array after the first
+        # call and broke later ``score_samples`` calls).
+        bandwidth = np.atleast_1d(np.asarray(self.bandwidth_, dtype=float))
+
         dim = data.shape[1]
         X = rng.normal(size=(n_samples, dim))
         X /= row_norms(X, squared=False)[:, None]
@@ -236,6 +254,6 @@ class KernelDensity(SKLearnKernelDensity):
         elif self.kernel == "exponential":
             rads = rng.gamma(dim, size=(n_samples))
         X *= rads[:, None]
-        X = X * self.bandwidth_[None, :]
+        X = X * bandwidth[None, :]
         return np.atleast_2d(data[i] + X)
     

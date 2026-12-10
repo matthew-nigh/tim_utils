@@ -4,14 +4,12 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, TensorDataset
-import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
 import warnings
 import os
 
 
-# Suppress specific warnings
-warnings.filterwarnings("ignore", category=RuntimeWarning, module="numpy.lib._function_base_impl")
+__all__ = ["GAN", "Generator", "Discriminator"]
 
 class Generator(nn.Module):
     """
@@ -253,7 +251,7 @@ class GAN:
         return data_tensor
     
     def train(self, data, batch_size=64, epochs=100, d_steps=1, g_steps=1, 
-              save_interval=10, verbose=True):
+              save_interval=10, verbose=True, save_dir="syn_data/models"):
         """
         Train the GAN.
         
@@ -271,8 +269,11 @@ class GAN:
             Number of generator training steps per discriminator step.
         save_interval : int, optional
             Interval at which to save the model.
+            Set to ``None`` or ``0`` to disable periodic checkpoints.
         verbose : bool, optional
             Whether to print progress.
+        save_dir : str, optional
+            Directory for periodic checkpoints (created if missing).
             
         Returns:
         --------
@@ -284,7 +285,13 @@ class GAN:
             data_tensor = self.preprocess_data(data)
         else:
             print(self.device)
-            data_tensor = torch.FloatTensor(data).to(self.device)
+            # Record column names here too (previously only done when a scaler
+            # was used, so ``generate()`` failed with AttributeError).
+            if isinstance(data, pd.DataFrame):
+                self.columns = data.columns
+            else:
+                self.columns = [f'feature_{i}' for i in range(np.shape(data)[1])]
+            data_tensor = torch.FloatTensor(np.asarray(data, dtype=np.float32)).to(self.device)
         
         # Create a DataLoader
         dataset = TensorDataset(data_tensor)
@@ -363,11 +370,14 @@ class GAN:
                     g_losses.append(g_loss.item())
                     g_accs.append(g_acc)
             
-            # Update training history
-            self.history['g_loss'].append(np.mean(g_losses))
-            self.history['d_loss'].append(np.mean(d_losses))
-            self.history['g_acc'].append(np.mean(g_accs))
-            self.history['d_acc'].append(np.mean(d_accs))
+            # Update training history (an empty list, e.g. d_steps=0, gives NaN;
+            # silence numpy's "mean of empty slice" warning locally)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=RuntimeWarning)
+                self.history['g_loss'].append(np.mean(g_losses))
+                self.history['d_loss'].append(np.mean(d_losses))
+                self.history['g_acc'].append(np.mean(g_accs))
+                self.history['d_acc'].append(np.mean(d_accs))
             
             # Print progress
             if verbose and (epoch + 1) % 10 == 0:
@@ -378,11 +388,12 @@ class GAN:
                       f"G Acc: {self.history['g_acc'][-1]:.4f}")
             
             # Save the model
-            if (epoch + 1) % save_interval == 0:
-                # Check if we're running in a distributed setting
+            if save_interval and (epoch + 1) % save_interval == 0:
+                # Check if we're running in a distributed setting; the rank is
+                # part of the filename so ranks do not overwrite each other.
                 rank = int(os.environ.get('RANK', '0'))
-                # Only save on rank 0 to avoid conflicts 
-                self.save(f"syn_data/models/gan_model_epoch_{epoch+1}_{rank}.pt")
+                os.makedirs(save_dir, exist_ok=True)
+                self.save(os.path.join(save_dir, f"gan_model_epoch_{epoch+1}_{rank}.pt"))
         
         return self.history
     
@@ -450,9 +461,9 @@ class GAN:
         filename : str
             Filename to load the model from.
         """
-        checkpoint = torch.load(filename, 
-                                map_location=lambda storage, loc: storage.cuda(self.device.index),  
-                                weights_only=False)
+        # Map tensors onto this model's device (previously always ``storage.cuda()``,
+        # which failed on CPU-only machines).
+        checkpoint = torch.load(filename, map_location=self.device, weights_only=False)
         
         self.generator.load_state_dict(checkpoint['generator_state_dict'])
         self.discriminator.load_state_dict(checkpoint['discriminator_state_dict'])
@@ -466,6 +477,8 @@ class GAN:
         """
         Plot the training history.
         """
+        import matplotlib.pyplot as plt
+
         plt.figure(figsize=(12, 8))
         
         # Plot losses
@@ -500,6 +513,8 @@ class GAN:
         n_samples : int, optional
             Number of synthetic samples to generate.
         """
+        import matplotlib.pyplot as plt
+
         # Generate synthetic samples
         synthetic_data = self.generate(n_samples)
         
@@ -586,4 +601,3 @@ class GAN:
         }
         
         return stats_dict
-
