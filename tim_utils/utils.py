@@ -13,6 +13,7 @@ import sys
 import time
 import traceback
 import types
+import typing as _typing
 import warnings
 from copy import deepcopy
 from functools import partial
@@ -30,19 +31,21 @@ from ._lazy import make_lazy_getattr as _make_lazy_getattr, lazy_dir as _lazy_di
 from .kde import KernelDensity
 from .copulas.copulas import Copula
 
-_API = [
+# Public names, i.e. what ``from tim_utils.utils import *`` exports. Written as a
+# literal list so static analysers (pyright/Pylance, mypy) can read it.
+__all__ = [
     "KernelDensity", "Copula", "GAN", "alpha_beta_prec_recall",
     "bool", "clip", "set_plt", "torch_device", "torch_parameter_count", "find_nClusters",
     "plotlyTrace", "act_func", "SpecScaler", "dir_files_list", "gen_", "log_print",
     "Nothing", "compress_rle",
-]
-# Names this module historically re-exported (it used ``from . import *``).
-_REEXPORTS = [
+    # Names this module historically re-exported (it used ``from . import *``).
     "np", "pd", "scipy", "sklearn", "joblib", "T", "plt", "go", "pq",
     "os", "time", "re", "subprocess", "warnings", "sys", "partial", "types",
     "SimpleNamespace", "deepcopy", "traceback",
 ]
 
+# Lazy names; mirrored for static analysers in the ``TYPE_CHECKING`` block below
+# (checked by tests/test_stubs.py).
 _LAZY = {
     "T": ("torch", None),
     "joblib": ("joblib", None),
@@ -54,11 +57,27 @@ _LAZY = {
 }
 _REQUIRES = {"T": "torch", "GAN": "torch", "alpha_beta_prec_recall": "torch",
              "joblib": "joblib", "plt": "matplotlib", "go": "plotly", "pq": "pyarrow"}
-__all__ = [n for n in _API + _REEXPORTS
-           if n not in _REQUIRES or importlib.util.find_spec(_REQUIRES[n]) is not None]
 
-__getattr__ = _make_lazy_getattr(globals(), _LAZY)
-__dir__ = _lazy_dir(globals(), _LAZY)
+if _typing.TYPE_CHECKING:
+    # Static view of the lazy names above (never executed). Optional libraries
+    # that are not installed just show up as unknown types in the checker.
+    import joblib
+    import matplotlib.pyplot as plt
+    import plotly.graph_objs as go
+    import pyarrow.parquet as pq
+    import torch as T
+
+    from .gan.gan import GAN
+    from .syn_data import alpha_beta_prec_recall
+else:
+    # Runtime: leave out names whose optional dependency is not installed, so
+    # ``from tim_utils.utils import *`` works without the extras.
+    __all__ = [n for n in __all__
+               if n not in _REQUIRES or importlib.util.find_spec(_REQUIRES[n]) is not None]
+    # Defined on the runtime branch only: a module ``__getattr__`` visible to
+    # type checkers would make every attribute (including typos) look valid.
+    __getattr__ = _make_lazy_getattr(globals(), _LAZY)
+    __dir__ = _lazy_dir(globals(), _LAZY)
 
 # NOTE: intentionally shadows the builtin inside this module; kept for
 # backward compatibility (``tim.bool``).

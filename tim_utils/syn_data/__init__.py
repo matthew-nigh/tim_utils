@@ -5,6 +5,7 @@ imported lazily so ``import tim_utils.syn_data`` itself is cheap.
 """
 from .._lazy import make_lazy_getattr as _make_lazy_getattr, lazy_dir as _lazy_dir
 
+# Mirrored for static analysers in ``__init__.pyi`` (checked by tests/test_stubs.py).
 _LAZY = {
     "alpha_beta_prec_recall": (".alpha_beta_prec_recall", None),
     "new_alpha_beta": (".new_alpha_beta", None),
