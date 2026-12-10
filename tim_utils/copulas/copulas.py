@@ -2,9 +2,10 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from scipy.stats import norm, t
-import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
 from itertools import combinations
+
+__all__ = ["Copula"]
 
 class Copula:
     """
@@ -424,6 +425,7 @@ class Copula:
         """
         if not self.fitted:
             raise ValueError("The copula must be fitted before plotting.")
+        import matplotlib.pyplot as plt
         
         plt.figure(figsize=(10, 8))
         plt.imshow(self.correlation_matrix, cmap='coolwarm', vmin=-1, vmax=1)
@@ -445,6 +447,7 @@ class Copula:
         """
         if not self.fitted:
             raise ValueError("The copula must be fitted before plotting.")
+        import matplotlib.pyplot as plt
         
         samples = self.sample(n_samples)
         
@@ -479,6 +482,7 @@ class Copula:
         """
         if not self.fitted:
             raise ValueError("The copula must be fitted before plotting.")
+        import matplotlib.pyplot as plt
         
         # Generate synthetic samples
         synthetic_data = self.sample(n_samples)

@@ -1,27 +1,82 @@
+"""General-purpose helpers (historically imported as ``from tim_utils import tim``).
+
+Heavy optional libraries (torch, matplotlib, plotly, pyarrow, joblib) and the
+torch-based classes (``GAN``, ``alpha_beta_prec_recall``) are resolved lazily on
+first access, so ``tim.np``, ``tim.T``, ``tim.GAN`` etc. keep working without
+making ``import tim_utils.utils`` pull in torch.
+"""
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import time
+import traceback
+import types
+import warnings
+from copy import deepcopy
+from functools import partial
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import scipy
+import sklearn
+import sklearn.cluster
+import sklearn.metrics
 import sklearn.mixture
 
-from . import *
-from copy import deepcopy
-
+from ._lazy import make_lazy_getattr as _make_lazy_getattr, lazy_dir as _lazy_dir
 from .kde import KernelDensity
-# from .numpy import array
 from .copulas.copulas import Copula
-from .gan.gan import GAN
-from .syn_data import alpha_beta_prec_recall
 
-import traceback
+_API = [
+    "KernelDensity", "Copula", "GAN", "alpha_beta_prec_recall",
+    "bool", "clip", "set_plt", "torch_device", "torch_parameter_count", "find_nClusters",
+    "plotlyTrace", "act_func", "SpecScaler", "dir_files_list", "gen_", "log_print",
+    "Nothing", "compress_rle",
+]
+# Names this module historically re-exported (it used ``from . import *``).
+_REEXPORTS = [
+    "np", "pd", "scipy", "sklearn", "joblib", "T", "plt", "go", "pq",
+    "os", "time", "re", "subprocess", "warnings", "sys", "partial", "types",
+    "SimpleNamespace", "deepcopy", "traceback",
+]
 
+_LAZY = {
+    "T": ("torch", None),
+    "joblib": ("joblib", None),
+    "plt": ("matplotlib.pyplot", None),
+    "go": ("plotly.graph_objs", None),
+    "pq": ("pyarrow.parquet", None),
+    "GAN": (".gan.gan", "GAN"),
+    "alpha_beta_prec_recall": (".syn_data.alpha_beta_prec_recall", None),
+}
+_REQUIRES = {"T": "torch", "GAN": "torch", "alpha_beta_prec_recall": "torch",
+             "joblib": "joblib", "plt": "matplotlib", "go": "plotly", "pq": "pyarrow"}
+__all__ = [n for n in _API + _REEXPORTS
+           if n not in _REQUIRES or importlib.util.find_spec(_REQUIRES[n]) is not None]
+
+__getattr__ = _make_lazy_getattr(globals(), _LAZY)
+__dir__ = _lazy_dir(globals(), _LAZY)
+
+# NOTE: intentionally shadows the builtin inside this module; kept for
+# backward compatibility (``tim.bool``).
 bool = [False, True]
 
 def clip(clip_text):
     subprocess.run("clip", input=clip_text, text=True)
 
 def set_plt():
+    import matplotlib.pyplot as plt
+
     font = {'family' : 'Tahoma'}
     plt.rc('font', **font)
     np.set_printoptions(suppress=True)
 
 def torch_device():
+    import torch as T
+
     return (
     "cuda"
     if T.cuda.is_available()
@@ -40,11 +95,16 @@ def torch_parameter_count(net, only_trainable=True):
 
 def find_nClusters(data, max_clusters=20, cluster_method="kmeans", spectral_affinity="rbf", cov_type="diag",
                    min_points_per_cluster=3):
-    def warn(*args, **kwargs):
-        pass
-    import warnings
-    warnings.warn = warn
+    # Previously this replaced ``warnings.warn`` with a no-op for the rest of the
+    # process; now warnings are only silenced for the duration of this call.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return _find_nClusters(data, max_clusters, cluster_method, spectral_affinity, cov_type,
+                               min_points_per_cluster)
 
+
+def _find_nClusters(data, max_clusters, cluster_method, spectral_affinity, cov_type,
+                    min_points_per_cluster):
     cluster = SimpleNamespace(**{})
 
     cluster.score = -1
@@ -81,6 +141,8 @@ class plotlyTrace:
         self.traces = []
 
     def add_trace(self,x, color=None, name=''):
+        import plotly.graph_objs as go
+
         autocolorscale = True if color else False
         if self.dims == 3:
             component1, component2, component3 = x[:, 0], x[:, 1], x[:, 2]
@@ -109,10 +171,14 @@ class plotlyTrace:
         self.traces.append(trace)
 
     def plot(self):
+        import plotly.graph_objs as go
+
         return go.Figure(data=self.traces)
 
 
 def act_func(activation):
+    import torch as T
+
     return T.nn.ModuleDict([
         ['relu', T.nn.ReLU(inplace=True)],
         ['leaky_relu', T.nn.LeakyReLU(negative_slope=0.2, inplace=True)],
@@ -213,7 +279,7 @@ class SpecScaler:
         for i,col in enumerate(data.columns[data.columns.isin(self.data.columns)]):
             upper, lower = self._upper_lower(col)
             if np.isnan(upper):
-                stats.loc[stats["Parameter"]==col, 1:-2] = np.NaN
+                stats.loc[stats["Parameter"]==col, stats.columns[1:-2]] = np.nan
             else:
                 stats.loc[stats["Parameter"]==col, "UpperLimit":"Min"] = upper, lower, data[col].max(), data[col].min()
                 above, below = np.sum(data[col]>upper), np.sum(data[col]<lower)
@@ -283,7 +349,3 @@ def compress_rle(lst):
             parts.append(f"[{repr(value)}]*{count}")
     
     return " + ".join(parts)
-
-
-
-
