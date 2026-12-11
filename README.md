@@ -15,17 +15,53 @@ Common imports and utility functions for data-science / synthetic-data work:
 
 Requires Python >= 3.9.
 
+If an older version of `tim_utils` is already installed (0.1.x, from `setup.py`),
+uninstall it first. Files were renamed or removed in 0.2.0, and leftovers from
+the old install can shadow the new modules:
+
+```bash
+pip uninstall tim_utils
+```
+
+### From GitHub
+
 ```bash
 # core only (numpy, scipy, pandas, scikit-learn)
 pip install "git+https://github.com/matthew-nigh/tim_utils"
 
 # with optional extras: torch, plot (matplotlib + plotly), io (pyarrow + joblib), or all
 pip install "tim_utils[all] @ git+https://github.com/matthew-nigh/tim_utils"
+```
 
-# development (editable, with tests)
+### From a local clone
+
+```bash
 git clone https://github.com/matthew-nigh/tim_utils && cd tim_utils
-pip install -e ".[dev]"
+
+pip install .                 # core only
+pip install ".[all]"          # everything (same packages as the old 0.1.x install)
+pip install ".[torch,plot]"   # pick extras: torch, plot, io (combine with commas)
+
+pip install -e ".[all]"       # editable: edits in the clone take effect without reinstalling
+pip install -e ".[dev]"       # editable + all extras + pytest and build, for development
 pytest
+```
+
+| Extra | Installs | Needed for |
+| --- | --- | --- |
+| `torch` | torch | `tim_utils.gan`, `tim_utils.syn_data`, the `T` alias |
+| `plot` | matplotlib, plotly | `plot_*` methods, `utils.set_plt`, the `plt` and `go` aliases |
+| `io` | pyarrow, joblib | the `pq` and `joblib` aliases, parquet files |
+| `all` | all of the above | |
+| `dev` | `all` + pytest + build | running the tests |
+
+**Editable installs and linters.** By default `pip install -e .` uses an import
+hook that pyright / Pylance can't follow, so the linter reports
+`Import "tim_utils" could not be resolved` unless the repository itself is open
+as the workspace. To fix it, install in compat mode:
+
+```bash
+pip install -e ".[dev]" --config-settings editable_mode=compat
 ```
 
 ## Usage
@@ -73,8 +109,7 @@ mypy still see them, including after `from tim_utils import *`. Notes:
   `pyrightconfig.json` / VS Code settings if you rely on `from tim_utils import *`.
 - `from tim_utils.scipy import ...` (backward-compatible alias) gives a
   `reportMissingModuleSource` warning. Use `tim_utils.scipy_patches` instead.
-- With an editable install, Pylance can only find the package if you open the
-  repository as the workspace or install with
-  `pip install -e . --config-settings editable_mode=compat`.
+- With an editable install, use compat mode (see [Installation](#installation))
+  or open the repository as the workspace, so Pylance can find the package.
 
 Example scripts are in [`examples/`](examples/) (`python examples/copula_demo.py`).
