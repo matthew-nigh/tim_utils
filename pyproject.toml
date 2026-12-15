@@ -9,7 +9,7 @@ description = "Package for common imports and utility functions"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"  # SPDX expression (PEP 639)
-authors = [{ name = "Matthew Nigh", email = "mgnigh98@gmail.com" }]
+authors = [{ name = "Matthew Nigh", email = "90473355+matthew-nigh@users.noreply.github.com" }]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering",
