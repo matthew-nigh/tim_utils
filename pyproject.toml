@@ -42,6 +42,11 @@ Repository = "https://github.com/matthew-nigh/tim_utils"
 [tool.setuptools.packages.find]
 include = ["tim_utils", "tim_utils.*"]
 
+[tool.setuptools.package-data]
+# PEP 561: ship the inline type stubs (*.pyi) and the py.typed marker. Recent
+# setuptools includes these by default; listed explicitly to make it obvious.
+"*" = ["py.typed", "*.pyi"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
