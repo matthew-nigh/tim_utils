@@ -5,7 +5,7 @@ Common imports and utility functions for data-science / synthetic-data work:
 | Module | Contents | Extra deps |
 | --- | --- | --- |
 | `tim_utils.utils` (alias `tim_utils.tim`) | misc helpers: `SpecScaler`, `find_nClusters`, `plotlyTrace`, `compress_rle`, `Nothing`, ... | plotly / torch for some helpers |
-| `tim_utils.kde` | `KernelDensity` (scikit-learn KDE + `"nigh"` bandwidth rule + sampling for more kernels) | – |
+| `tim_utils.kde` | `KernelDensity` (scikit-learn KDE + `"nigh"` bandwidth rule + per-dimension bandwidths + sampling for more kernels) | – |
 | `tim_utils.copulas` | `Copula` (Gaussian, t, simplified vine) | matplotlib for `plot_*` |
 | `tim_utils.gan` | `GAN`, `Generator`, `Discriminator` | torch (matplotlib for `plot_*`) |
 | `tim_utils.syn_data` | alpha-precision / beta-recall / authenticity metrics (`compute_metrics`, `OneClassLayer`) | torch |
@@ -78,6 +78,17 @@ samples = kde.sample(10, random_state=0)
 
 synthetic = Copula("gaussian").fit(X).sample(100, random_state=0)
 ```
+
+`KernelDensity` stores the fitted data as float64, as scikit-learn does.
+`bandwidth` can also be an array with one positive value per feature (an
+anisotropic kernel). `score_samples` and `sample` both use that per-dimension
+kernel, so they agree.
+
+**Moved: `KernelDensity.nigh_bandwidth()`** has been removed from `tim_utils`
+and moved to [matthew-nigh/nigh-bandwidth](https://github.com/matthew-nigh/nigh-bandwidth)
+for testing. Calling it now raises `NotImplementedError` with a message
+pointing to that repository. The `bandwidth="nigh"` rule is a separate feature
+and is still available.
 
 The historical convenience namespace still works. `import tim_utils` is cheap:
 libraries are imported lazily the first time a name is used, so torch, plotly
