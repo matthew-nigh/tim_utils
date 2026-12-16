@@ -71,6 +71,7 @@ _LAZY = {
     "utils": (".utils", None),
     "kde": (".kde", None),
     "copulas": (".copulas", None),
+    "forest_flow": (".forest_flow", None),  # needs xgboost only when fitting
     "gan": (".gan", None),
     "syn_data": (".syn_data", None),
 }
