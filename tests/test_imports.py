@@ -10,6 +10,7 @@ CORE_MODULES = [
     "tim_utils.kde",
     "tim_utils.copulas",
     "tim_utils.copulas.copulas",
+    "tim_utils.forest_flow",
     "tim_utils.syn_data",
     "tim_utils.scipy_patches",
 ]
@@ -40,7 +41,7 @@ def test_version():
 
 def test_import_is_lazy():
     """`import tim_utils` must not eagerly import heavy optional dependencies."""
-    heavy = "('torch', 'plotly', 'pyarrow', 'matplotlib', 'matplotlib.pyplot')"
+    heavy = "('torch', 'plotly', 'pyarrow', 'matplotlib', 'matplotlib.pyplot', 'xgboost')"
     probe = "print(','.join(m for m in {} if m in sys.modules))".format(heavy)
 
     def loaded(imports):
@@ -51,7 +52,8 @@ def test_import_is_lazy():
     # Core deps may pull some of these in themselves (pandas >= 3 imports pyarrow
     # when it is installed); only flag modules that tim_utils adds on top.
     baseline = loaded("numpy, pandas, scipy.stats, sklearn.neighbors, sklearn.cluster, sklearn.mixture")
-    ours = loaded("tim_utils, tim_utils.utils, tim_utils.kde, tim_utils.copulas, tim_utils.syn_data")
+    ours = loaded("tim_utils, tim_utils.utils, tim_utils.kde, tim_utils.copulas, tim_utils.syn_data, "
+                  "tim_utils.forest_flow")
     assert ours - baseline == set()
 
 
@@ -68,6 +70,7 @@ def test_legacy_namespace_aliases():
     assert tim_utils.tim is tim_utils.utils
     assert tim_utils.tim.KernelDensity is tim_utils.kde.KernelDensity
     assert tim_utils.tim.Copula is tim_utils.copulas.Copula
+    assert tim_utils.tim.ForestFlow is tim_utils.forest_flow.ForestFlow
     with pytest.raises(AttributeError):
         tim_utils.does_not_exist  # pyright: ignore[reportAttributeAccessIssue]  # intentional
 
@@ -92,7 +95,7 @@ def test_legacy_optional_aliases():
 def test_star_import():
     ns = {}
     exec("from tim_utils import *", ns)
-    for name in ["np", "pd", "scipy", "sklearn", "tim", "utils", "kde", "copulas", "syn_data",
+    for name in ["np", "pd", "scipy", "sklearn", "tim", "utils", "kde", "copulas", "forest_flow", "syn_data",
                  "os", "re", "sys", "time", "partial", "SimpleNamespace"]:
         assert name in ns, name
 

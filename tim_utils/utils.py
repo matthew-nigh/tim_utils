@@ -30,11 +30,12 @@ import sklearn.mixture
 from ._lazy import make_lazy_getattr as _make_lazy_getattr, lazy_dir as _lazy_dir
 from .kde import KernelDensity
 from .copulas.copulas import Copula
+from .forest_flow import ForestFlow
 
 # Public names, i.e. what ``from tim_utils.utils import *`` exports. Written as a
 # literal list so static analysers (pyright/Pylance, mypy) can read it.
 __all__ = [
-    "KernelDensity", "Copula", "GAN", "alpha_beta_prec_recall",
+    "KernelDensity", "Copula", "ForestFlow", "GAN", "alpha_beta_prec_recall",
     "bool", "clip", "set_plt", "torch_device", "torch_parameter_count", "find_nClusters",
     "plotlyTrace", "act_func", "SpecScaler", "dir_files_list", "gen_", "log_print",
     "Nothing", "compress_rle",
