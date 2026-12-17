@@ -16,7 +16,8 @@ classifiers = [
     "Development Status :: 4 - Beta",
 ]
 # Core dependencies: everything needed for `import tim_utils`, tim_utils.utils,
-# tim_utils.kde, tim_utils.copulas (and importing tim_utils.forest_flow).
+# tim_utils.kde, tim_utils.copulas, tim_utils.syn_data.memorization_check (and
+# importing tim_utils.forest_flow / tim_utils.syn_data).
 dependencies = [
     "numpy>=1.21",
     "scipy>=1.7",
@@ -25,7 +26,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# tim_utils.gan, tim_utils.syn_data, utils.torch_device/act_func/torch_parameter_count, `T` alias
+# tim_utils.gan, tim_utils.syn_data alpha/beta metrics, utils.torch_device/act_func/torch_parameter_count, `T` alias
 torch = ["torch>=1.13"]
 # plotting helpers (GAN/Copula plot_* methods, utils.set_plt, `plt` alias)
 plot = ["matplotlib>=3.5", "plotly>=5"]

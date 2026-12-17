@@ -205,3 +205,111 @@ def test_sklearn_params():
     c = clone(ff)
     assert c.get_params() == ff.get_params()
     assert c.set_params(n_noise=7).n_noise == 7
+
+
+# ------------------------------------------------------- memorization check
+# The check itself lives in tim_utils.syn_data (tests/test_syn_data_memorization.py);
+# these tests cover the ForestFlow.memorization_check wrapper.
+from tim_utils.syn_data import MemorizationReport, memorization_check  # noqa: E402
+
+
+@needs_xgb
+def test_memorization_method_label_column(mixed):
+    train, holdout = mixed.iloc[:36].reset_index(drop=True), mixed.iloc[36:].reset_index(drop=True)
+    ff = ForestFlow(random_state=0, **TINY).fit(train, y="label")
+    r = ff.memorization_check(train, ff.sample(30), holdout=holdout)
+    assert isinstance(r, MemorizationReport)  # the class from tim_utils.syn_data
+    assert r.reference == "holdout" and len(r.dcr_synthetic) == 30 and len(r.dcr_reference) == 12
+    assert 0.0 <= r.closeness_score <= 1.0
+    assert 0.0 <= r.authenticity <= 1.0 and r.authentic.shape == (30,) and "authenticity" in repr(r)
+
+    copies = train.iloc[:20]
+    rc = ff.memorization_check(train, copies, holdout)
+    assert rc.exact_share_synthetic == 1.0 and rc.authenticity == 0.0
+    assert rc.authenticity == memorization_check(train, copies, holdout).authenticity
+    # The label is part of the record: copies with the other label are not exact copies.
+    flipped = copies.assign(label=np.where(copies["label"] == "pos", "neg", "pos"))
+    rf = ff.memorization_check(train, flipped, holdout)
+    np.testing.assert_allclose(rf.dcr_synthetic[rf.nearest_index == np.arange(20)], 1 / 6)
+    with pytest.raises(KeyError, match="label"):
+        ff.memorization_check(train, copies.drop(columns="label"))
+
+
+@needs_xgb
+def test_memorization_method_separate_labels(mixed):
+    X, y = mixed.drop(columns="label"), mixed["label"]
+    Xtr, ytr, Xho, yho = X.iloc[:36], y.iloc[:36], X.iloc[36:], y.iloc[36:]
+    ff = ForestFlow(random_state=0, **TINY).fit(Xtr, ytr)
+    synthetic = ff.sample(25)  # (X, y) tuple
+    r = ff.memorization_check(Xtr, synthetic, holdout=(Xho, yho), y=ytr)
+    assert len(r.dcr_synthetic) == 25 and r.authentic.shape == (25,)
+    # Same as the standalone function with the label as a column.
+    ref = memorization_check(Xtr.assign(label=ytr), synthetic[0].assign(label=synthetic[1]),
+                             Xho.assign(label=yho))
+    np.testing.assert_allclose(r.dcr_synthetic, ref.dcr_synthetic)
+    np.testing.assert_array_equal(r.authentic, ref.authentic)
+    assert r.authenticity_reference == ref.authenticity_reference
+    rc = ff.memorization_check((Xtr, ytr), (Xtr, ytr), (Xho, yho))
+    assert rc.closeness_score > 0.95 and rc.authenticity == 0.0
+    # The separate label is part of the record too: flipped labels are not exact copies.
+    flipped = ff.memorization_check(Xtr, (Xtr, np.where(ytr == "pos", "neg", "pos")), (Xho, yho), y=ytr)
+    assert flipped.exact_share_synthetic == 0.0
+    with pytest.raises(ValueError, match="separate labels"):
+        ff.memorization_check(Xtr, synthetic, y=None)
+    with pytest.raises(ValueError, match="separate labels"):
+        ff.memorization_check(Xtr, synthetic[0], y=ytr)
+    with pytest.raises(ValueError, match="one value per row"):
+        ff.memorization_check(Xtr, (synthetic[0], synthetic[1][:3]), y=ytr)
+    with pytest.raises(ValueError, match="not both"):
+        ff.memorization_check((Xtr, ytr), synthetic, y=ytr)
+
+    unlabelled = ForestFlow(random_state=0, **TINY).fit(Xtr)
+    with pytest.raises(ValueError, match="without separate labels"):
+        unlabelled.memorization_check(Xtr, synthetic)
+    with pytest.raises(TypeError, match="DataFrame"):
+        unlabelled.memorization_check(Xtr.to_numpy(), synthetic[0])
+
+
+@needs_xgb
+def test_memorization_method_numpy_and_missing(mixed):
+    X = mixed[["x", "count"]].to_numpy(dtype=float)
+    ff = ForestFlow(int_cols=[1], random_state=0, **TINY).fit(X[:36])
+    r = ff.memorization_check(X[:36], ff.sample(20), X[36:])
+    assert len(r.dcr_synthetic) == 20 and not r.masked
+    with pytest.raises(ValueError, match="columns"):
+        ff.memorization_check(X[:36], np.c_[X[:5], X[:5]])
+    with pytest.warns(UserWarning, match="training data used in fit"):
+        ff.memorization_check(X[:30], X[:5])
+
+    df = mixed.drop(columns="label").astype({"count": "Int64", "flag": "boolean"})
+    df.loc[::4, "x"] = np.nan
+    df.loc[2::6, "colour"] = np.nan
+    df.loc[5, :] = pd.NA  # dropped by fit and by the check
+    train, holdout = df.iloc[:36].reset_index(drop=True), df.iloc[36:].reset_index(drop=True)
+    ff = ForestFlow(random_state=0, **TINY).fit(train)
+    r = ff.memorization_check(train, ff.sample(30), holdout)
+    assert r.masked and len(r.dcr_reference) == len(holdout)
+    rc = ff.memorization_check(train, train.iloc[[6, 7]].fillna({"x": 0.0, "colour": "red"}))
+    np.testing.assert_array_equal(rc.nearest_index, [6, 7])
+    assert rc.reference == "train-loo" and len(rc.dcr_reference) == len(train) - 1
+
+
+@needs_xgb
+def test_memorization_method_uses_fitted_column_types(mixed):
+    """Numeric codes fitted as categorical / binary are compared by match / mismatch."""
+    X = np.c_[mixed["x"], mixed["count"], (mixed["count"] > 2) * 5.0]  # all float; 1: codes, 2: binary 0 / 5
+    ff = ForestFlow(cat_cols=[1], bin_cols=[2], random_state=0, **TINY).fit(X[:36])
+    synth = ff.sample(20)
+    r = ff.memorization_check(X[:36], synth, X[36:])
+    ref = memorization_check(X[:36], synth, X[36:], cat_cols=[1, 2])
+    np.testing.assert_allclose(r.dcr_synthetic, ref.dcr_synthetic)
+    np.testing.assert_allclose(r.dcr_reference, ref.dcr_reference)
+    np.testing.assert_array_equal(r.authentic, ref.authentic)
+    # Copies with the code shifted by one: a full mismatch on 1 of 3 columns for
+    # the fitted (categorical) kind, 1 / range of it if compared numerically.
+    shifted = X[:36].copy()
+    shifted[:, 1] = (shifted[:, 1] + 1) % 6
+    rs = ff.memorization_check(X[:36], shifted, X[36:])
+    np.testing.assert_allclose(rs.dcr_synthetic, memorization_check(X[:36], shifted, cat_cols=[1, 2]).dcr_synthetic)
+    plain = memorization_check(X[:36], shifted, X[36:])  # dtype detection alone: all numeric
+    assert rs.dcr_synthetic.mean() > plain.dcr_synthetic.mean() + 0.05

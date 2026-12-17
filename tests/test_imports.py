@@ -12,6 +12,7 @@ CORE_MODULES = [
     "tim_utils.copulas.copulas",
     "tim_utils.forest_flow",
     "tim_utils.syn_data",
+    "tim_utils.syn_data.memorization",  # numpy / pandas only, unlike the other syn_data modules
     "tim_utils.scipy_patches",
 ]
 TORCH_MODULES = [
@@ -53,7 +54,7 @@ def test_import_is_lazy():
     # when it is installed); only flag modules that tim_utils adds on top.
     baseline = loaded("numpy, pandas, scipy.stats, sklearn.neighbors, sklearn.cluster, sklearn.mixture")
     ours = loaded("tim_utils, tim_utils.utils, tim_utils.kde, tim_utils.copulas, tim_utils.syn_data, "
-                  "tim_utils.forest_flow")
+                  "tim_utils.syn_data.memorization, tim_utils.forest_flow")
     assert ours - baseline == set()
 
 

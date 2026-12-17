@@ -26,6 +26,16 @@ where that column is observed (as in the official package).
 ``xgboost`` is an optional dependency (``pip install "tim_utils[forest]"``). It
 is imported only when :meth:`ForestFlow.fit` is called, so importing this module
 is cheap.
+
+Memorization check
+------------------
+:meth:`ForestFlow.memorization_check` measures how close synthetic rows are to
+their closest training record, relative to real rows the model never saw, and
+reports the authenticity score of Alaa et al. (2022, "How Faithful is your
+Synthetic Data?") on the same Gower distances. It is a thin wrapper around
+:func:`tim_utils.syn_data.memorization_check` (which works on the output of any
+generator) that supplies the column types learned in :meth:`ForestFlow.fit`.
+Neither needs xgboost or torch.
 """
 import warnings
 from numbers import Integral
@@ -166,14 +176,16 @@ class ForestFlow(BaseEstimator):
     Notes
     -----
     The trees are deliberately unregularised and see every training row many
-    times, so samples can lie close to real rows; check memorisation (e.g.
-    distance to closest record) before sharing synthetic data from
-    confidential tables.
+    times, so samples can lie close to real rows. Before sharing synthetic data
+    from confidential tables, run :meth:`memorization_check` (distance to
+    closest record compared with real held-out rows; see
+    :func:`tim_utils.syn_data.memorization_check`).
 
     Examples
     --------
     >>> ff = ForestFlow(random_state=0).fit(df)                 # doctest: +SKIP
     >>> synth = ff.sample(500)                                   # doctest: +SKIP
+    >>> ff.memorization_check(df, synth, holdout=df_holdout)    # doctest: +SKIP
     >>> ff = ForestFlow(random_state=0).fit(df, y="species")    # doctest: +SKIP
     >>> synth = ff.sample(500)   # label column sampled by training frequency
     """
@@ -550,6 +562,120 @@ class ForestFlow(BaseEstimator):
             return X_new, y_new.rename(self._y_name)
         return X_new, y_new.to_numpy()
 
+    # ------------------------------------------------- memorization check
+    def memorization_check(self, X, synthetic, holdout=None, *, y=None, near_quantile=0.05,
+                           match_missing=True, random_state=0):
+        """Distance-to-closest-record check: are synthetic rows too close to training rows?
+
+        Thin wrapper around :func:`tim_utils.syn_data.memorization_check` (see
+        there and :class:`tim_utils.syn_data.MemorizationReport` for the method
+        and how to read the result, including the authenticity score of Alaa et
+        al. 2022 on the same Gower distances). What the wrapper adds is the
+        fitted model's view of the data:
+
+        - the column kinds learned in :meth:`fit`: categorical and binary
+          columns (including ``cat_cols`` / ``bin_cols`` given as numeric
+          codes) are compared by match / mismatch, numeric and integer columns
+          by ``|a - b| / range``;
+        - the label, as one more categorical column, whether it was a column of
+          ``X`` or given separately (then pass ``y`` and the synthetic and
+          held-out data as ``(X, y)`` tuples, as returned by :meth:`sample`);
+        - the training columns are selected and checked against the fitted
+          ones, and training rows without any observed feature are dropped as
+          in :meth:`fit` (with a warning if the row count does not match).
+
+        Does not need xgboost or torch.
+
+        Parameters
+        ----------
+        X : DataFrame or array-like
+            The training data passed to :meth:`fit` (the model does not store
+            it). Same format as in ``fit``: if ``y`` named a column, that column
+            must be present.
+        synthetic : DataFrame, array-like or tuple ``(X, y)``
+            Synthetic rows, e.g. the output of :meth:`sample` as returned (a
+            ``(X, y)`` tuple if the model was fitted with separate labels).
+        holdout : DataFrame, array-like, tuple ``(X, y)`` or None
+            Real rows from the same population that were *not* used for
+            fitting (e.g. a test split made before fitting). Strongly
+            recommended. If None, each training row's distance to its closest
+            *other* training row (leave-one-out) is used as the reference.
+        y : array-like, optional
+            Training labels, required if the model was fitted with labels given
+            separately (not as a column name). ``X`` may also be a tuple
+            ``(X, y)``.
+        near_quantile, match_missing, random_state
+            As in :func:`tim_utils.syn_data.memorization_check`.
+
+        Returns
+        -------
+        tim_utils.syn_data.MemorizationReport
+            ``nearest_index`` refers to row positions in ``X`` as given.
+        """
+        from .syn_data.memorization import _as_frame, memorization_check
+
+        check_is_fitted(self, "models_")
+        separate = self._y_mode in ("series", "array")
+        names = [col.name for col in self._columns]
+        n_feat = len(names)
+
+        def frame(data, labels, what):
+            """Training columns (and label) of ``data`` as a frame with columns 0 .. k-1."""
+            if isinstance(data, tuple):
+                if len(data) != 2:
+                    raise ValueError(f"{what} given as a tuple must be (X, y), got {len(data)} elements.")
+                if labels is not None:
+                    raise ValueError(f"Pass the labels of {what} either in a tuple or as y, not both.")
+                data, labels = data
+            if separate and labels is None:
+                raise ValueError(f"The model was fitted with separate labels: pass {what} as a tuple (X, y) "
+                                 "(as returned by sample()) or give y.")
+            if not separate and labels is not None:
+                raise ValueError(f"The model was fitted without separate labels, but labels were given for {what}.")
+            if self._input_kind == "frame":
+                if not isinstance(data, pd.DataFrame):
+                    raise TypeError(f"The model was fitted on a DataFrame; {what} must be a DataFrame too.")
+                wanted = names + ([self._y_name] if self._y_mode == "column" else [])
+                missing = [c for c in wanted if c not in data.columns]
+                if missing:
+                    raise KeyError(f"{what} lacks the training columns {missing}.")
+                df = data[wanted]
+            else:
+                df = _as_frame(data, what)
+                if df.shape[1] != self.n_features_in_:
+                    raise ValueError(f"{what} has {df.shape[1]} columns, the model was fitted on "
+                                     f"{self.n_features_in_}.")
+            df = pd.DataFrame({k: df.iloc[:, k].reset_index(drop=True) for k in range(df.shape[1])})
+            if separate:
+                labels = np.asarray(labels)
+                if labels.ndim != 1 or len(labels) != len(df):
+                    raise ValueError(f"The labels of {what} must be 1-dimensional with one value per row.")
+                df[df.shape[1]] = pd.Series(labels)
+            return df
+
+        def observed_rows(df):
+            """Rows with at least one observed feature, as in fit (the label alone is not a record)."""
+            return ~df.iloc[:, :n_feat].isna().all(axis=1).to_numpy()
+
+        train = frame(X, y, "X")
+        synth = frame(synthetic, None, "synthetic")
+        hold = None if holdout is None else frame(holdout, None, "holdout")
+        keep = observed_rows(train)
+        if keep.sum() != self.n_train_:
+            warnings.warn(f"X has {int(keep.sum())} rows with observed values, but the model was trained on "
+                          f"{self.n_train_}; pass the training data used in fit.", stacklevel=2)
+        if hold is not None:
+            hold = hold.loc[observed_rows(hold)].reset_index(drop=True)
+        # Fitted kinds: categorical / binary columns and the label are compared by
+        # match / mismatch, everything else (numeric, integer) by scaled difference.
+        cat_cols = [k for k, col in enumerate(self._columns) if col.kind in ("cat", "bin")]
+        if self._y_mode is not None:
+            cat_cols.append(n_feat)
+        report = memorization_check(train.loc[keep].reset_index(drop=True), synth, hold, cat_cols=cat_cols,
+                                    near_quantile=near_quantile, match_missing=match_missing,
+                                    random_state=random_state)
+        report.nearest_index = np.flatnonzero(keep)[report.nearest_index]
+        return report
 
 def _restore_dtype(s, dtype):
     """Cast generated values back to the training dtype where possible."""
