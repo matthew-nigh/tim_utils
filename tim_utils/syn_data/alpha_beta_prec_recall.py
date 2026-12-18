@@ -469,6 +469,13 @@ def compute_alpha_precision(real_data, synthetic_data, real_embedding, n_steps):
 
 
     # See which one is bigger
+    # TODO: authenticity indexing bug, inherited from the original authors' code
+    # and also present in new_alpha_beta.py. real_to_synth_args holds the index of
+    # the nearest synthetic row for each real row, but it is used to index
+    # real_to_real, which has one leave-one-out distance per real row. If there
+    # are more synthetic rows than real rows this can raise IndexError, and the
+    # bare except below swallows it and sets authenticity to None. Even when the
+    # sizes line up, the distances pulled out belong to mismatched rows.
     try:
         authen = real_to_real[real_to_synth_args] < real_to_synth
         authenticity = np.mean(authen.numpy())
