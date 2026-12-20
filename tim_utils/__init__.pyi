@@ -40,6 +40,7 @@ import torch as T
 
 # Package modules (lazy at runtime); ``tim`` is the historical alias of ``utils``.
 from . import copulas as copulas
+from . import forest_flow as forest_flow
 from . import gan as gan
 from . import kde as kde
 from . import syn_data as syn_data
@@ -71,6 +72,7 @@ __all__ = [
     "utils",
     "kde",
     "copulas",
+    "forest_flow",
     "gan",
     "syn_data",
 ]
