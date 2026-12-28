@@ -65,10 +65,19 @@ def compute_alpha_beta(real_data, synthetic_data, emb_center):
         beta_coverage_curve.append(beta_coverage)
     
 
-    # See which one is bigger
-    
-    authen = real_to_real[real_to_synth_args] < real_to_synth
-    authenticity = np.mean(authen.numpy())
+    # Authenticity (paper Sec. 3.2.2): defined per SYNTHETIC row. For each
+    # synthetic row j, find its nearest real row i(j); j is authentic when
+    # d(synth_j, real_i(j)) > real_to_real[i(j)], the leave-one-out nearest-real
+    # distance of real_i(j). (Fixed: the inherited code indexed real_to_real with
+    # real_to_synth_args, i.e. synthetic-row indices, which could raise
+    # IndexError and depended on synthetic row order.)
+    synth_to_real, synth_to_real_args = nbrs_real.kneighbors(synthetic_data, n_neighbors=1)
+    synth_to_real         = synth_to_real[:, 0]
+    synth_to_real_args    = synth_to_real_args[:, 0]
+    real_loo_d            = np.atleast_1d(real_to_real.numpy())
+
+    authen       = real_loo_d[synth_to_real_args] < synth_to_real
+    authenticity = np.mean(authen)
 
     Delta_precision_alpha = 1 - 2 * np.sum(np.abs(np.array(alphas) - np.array(alpha_precision_curve))) * (alphas[1] - alphas[0])
     Delta_coverage_beta  = 1 - 2 * np.sum(np.abs(np.array(alphas) - np.array(beta_coverage_curve))) * (alphas[1] - alphas[0])
